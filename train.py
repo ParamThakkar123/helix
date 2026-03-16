@@ -9,6 +9,9 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 
 from datetime import datetime
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
 
 from model import RawWaveformMamba, SpectrogramMamba
 from dataset import get_dataloaders, get_speechcommands_dataloaders, get_concat_speechcommands_dataloaders
@@ -258,8 +261,71 @@ def run_experiment(mode, data_root, device, dataset="esc50", epochs=100, batch_s
     with open(result_file, "w") as f:
         json.dump(results, f, indent=2)
     print(f"  Results saved to {result_file}")
+    
+    save_experiment_plot(all_histories, mode, dataset)
 
     return mean_acc, std_acc
+
+
+def save_experiment_plot(history, mode, dataset, output_dir="plots"):
+    os.makedirs(output_dir, exist_ok=True)
+    
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    
+    all_train_accs = []
+    all_test_accs = []
+    all_epochs = []
+    
+    for fold_name, fold_history in history.items():
+        epochs = [h["epoch"] for h in fold_history]
+        train_accs = [h["train_acc"] for h in fold_history]
+        test_accs = [h["test_acc"] for h in fold_history]
+        
+        all_epochs.extend(epochs)
+        all_train_accs.extend(train_accs)
+        all_test_accs.extend(test_accs)
+        
+        axes[0].plot(epochs, train_accs, alpha=0.3, linestyle="--", linewidth=1)
+        axes[0].plot(epochs, test_accs, alpha=0.3, linewidth=1)
+    
+    if all_epochs:
+        max_epoch = max(all_epochs)
+        avg_train = [np.mean([all_train_accs[i] for i in range(len(all_epochs)) if all_epochs[i] == e]) 
+                     for e in range(1, max_epoch + 1)]
+        avg_test = [np.mean([all_test_accs[i] for i in range(len(all_epochs)) if all_epochs[i] == e]) 
+                    for e in range(1, max_epoch + 1)]
+        
+        axes[0].plot(range(1, max_epoch + 1), avg_train, color="blue", label="Avg Train", linewidth=2, linestyle="--")
+        axes[0].plot(range(1, max_epoch + 1), avg_test, color="red", label="Avg Test", linewidth=2)
+    
+    axes[0].set_xlabel("Epoch")
+    axes[0].set_ylabel("Accuracy (%)")
+    axes[0].set_title(f"Training Curves - {mode} ({dataset})")
+    axes[0].legend()
+    axes[0].grid(True, alpha=0.3)
+    
+    fold_accs = [np.mean([h["test_acc"] for h in history[f]]) for f in history]
+    fold_labels = [f"Fold {i+1}" for i in range(len(fold_accs))]
+    
+    bars = axes[1].bar(fold_labels, fold_accs, color="#2196F3", alpha=0.85, edgecolor="black")
+    for bar, acc in zip(bars, fold_accs):
+        axes[1].text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.5,
+                    f"{acc:.1f}%", ha="center", va="bottom", fontweight="bold")
+    
+    mean_acc = np.mean(fold_accs)
+    axes[1].axhline(y=mean_acc, color="red", linestyle="--", linewidth=2, label=f"Mean: {mean_acc:.1f}%")
+    
+    axes[1].set_ylabel("Test Accuracy (%)")
+    axes[1].set_title(f"5-Fold Cross-Validation Results - {mode}")
+    axes[1].legend()
+    axes[1].grid(True, axis="y", alpha=0.3)
+    axes[1].set_ylim(0, max(fold_accs) * 1.15)
+    
+    plt.tight_layout()
+    plot_file = f"{output_dir}/{dataset}_{mode}_training.png"
+    plt.savefig(plot_file, dpi=150, bbox_inches="tight")
+    plt.close()
+    print(f"  Plot saved to {plot_file}")
 
 
 def main():

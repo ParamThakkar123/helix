@@ -5,11 +5,15 @@ description = "Mamba Hybrid: A versatile audio processing library for efficient 
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "numpy>=2.4.2",
-    "pandas>=3.0.1",
+    "numpy",
+    "pandas",
     "soundfile>=0.13.1",
     "torch>=2.10.0",
     "torchaudio>=2.10.0",
     "matplotlib>=3.7.1",
     "mamba-ssm>=1.0.0"
 ]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["dataset", "model", "plot", "train"]
